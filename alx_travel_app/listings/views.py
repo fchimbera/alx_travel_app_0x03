@@ -1,9 +1,10 @@
-from rest_framework import generics
+from rest_framework import generics, viewsets
 from .models import Listing, Booking, Review
 from .serializers import ListingSerializer, BookingSerializer, ReviewSerializer
 import requests
 import os
 from rest_framework.views import APIView
+from .tasks import send_booking_confirmation_email  # Import the Celery task
 from rest_framework.response import Response
 from rest_framework import status
 from django.shortcuts import get_object_or_404
@@ -30,6 +31,17 @@ class BookingRetrieveUpdateDestroy(generics.RetrieveUpdateDestroyAPIView):
     serializer_class = BookingSerializer
     lookup_field = 'booking_id'
 
+class BookingViewSet(viewsets.ModelViewSet):
+    queryset = Booking.objects.all()
+    serializer_class = BookingSerializer
+
+    def perform_create(self, serializer):
+        booking = serializer.save()
+        # Trigger async task
+        send_booking_confirmation_email.delay(
+            booking.user.email,
+            booking.id
+        )
 # Review views
 class ReviewListCreate(generics.ListCreateAPIView):
     queryset = Review.objects.all()
